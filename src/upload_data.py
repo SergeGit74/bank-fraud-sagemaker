@@ -11,7 +11,7 @@ s3.put_public_access_block(Bucket=bucket, PublicAccessBlockConfiguration=dict(
     BlockPublicAcls=True, IgnorePublicAcls=True, BlockPublicPolicy=True, RestrictPublicBuckets=True))
 s3.put_bucket_encryption(Bucket=bucket, ServerSideEncryptionConfiguration={"Rules": [
     {"ApplyServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}]})
-for n in ["train", "validation", "test", "new_batch"]:
+for n in ["train", "validation", "test", "new_batch", "new_batch_shifted"]:
     s3.upload_file(f"{ROOT}/data/{n}.csv", bucket, f"data/{n}/{n}.csv")
 # verify
 print("public access block:", s3.get_public_access_block(Bucket=bucket)["PublicAccessBlockConfiguration"])
