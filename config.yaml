@@ -1,4 +1,4 @@
-﻿# Non-secret settings. Account ID, bucket name and role ARN go in config.local.yaml (git-ignored).
+# Non-secret settings. Account ID, bucket name and role ARN go in config.local.yaml (git-ignored).
 aws_profile: sagemaker-lab
 region: eu-north-1        # SageMaker is SCP-denied in us-east-1/us-west-2; eu-north-1 works
 seed: 42
