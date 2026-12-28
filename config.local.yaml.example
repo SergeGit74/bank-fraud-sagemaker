@@ -1,0 +1,3 @@
+﻿# Copy to config.local.yaml (git-ignored) and fill in. Never commit.
+bucket: <your-bucket-name>
+role_arn: arn:aws:iam::<account-id>:role/<sagemaker-execution-role>

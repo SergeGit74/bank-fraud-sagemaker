@@ -1,0 +1,20 @@
+﻿# secrets / local config
+config.local.yaml
+*.csv.keys
+*accessKeys*
+*API_KEY*
+*API_KEYS*
+Anthropic_API_KEY*
+.env
+.env.*
+!.env.example
+*.docx
+*.zip
+# data & artifacts
+data/*
+!data/.gitkeep
+model_artifacts/
+# python
+__pycache__/
+*.pyc
+.venv/
