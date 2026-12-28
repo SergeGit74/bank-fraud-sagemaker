@@ -1,6 +1,6 @@
 ﻿# Non-secret settings. Account ID, bucket name and role ARN go in config.local.yaml (git-ignored).
 aws_profile: sagemaker-lab
-region: us-east-1          # NOTE: SageMaker is denied by an org SCP in us-east-1; see README / Phase 0 report
+region: eu-north-1        # SageMaker is SCP-denied in us-east-1/us-west-2; eu-north-1 works
 seed: 42
 instances:
   processing: ml.m5.large
@@ -9,6 +9,6 @@ instances:
   endpoint: serverless      # SageMaker Serverless Inference only
 model_package_group: bank-card-fraud
 bedrock:
-  model_id: us.anthropic.claude-haiku-4-5-20251001-v1:0
+  model_id: eu.anthropic.claude-haiku-4-5-20251001-v1:0   # EU inference profile (global.* also available)
   temperature: 0
 budget_usd: 10
