@@ -9,6 +9,6 @@ instances:
   endpoint: serverless      # SageMaker Serverless Inference only
 model_package_group: bank-card-fraud
 bedrock:
-  model_id: eu.anthropic.claude-haiku-4-5-20251001-v1:0   # Haiku blocked by Anthropic use-case form on this account; run with --model eu.amazon.nova-micro-v1:0
+  model_id: eu.amazon.nova-micro-v1:0   # model that actually ran; Haiku 4.5 (eu.anthropic.claude-haiku-4-5-20251001-v1:0) blocked until Anthropic use-case form propagates
   temperature: 0
 budget_usd: 10
