@@ -22,7 +22,7 @@ Rebuild of the LightGBM card-fraud model from the Dataiku project (`bank-fraud-d
 - **Training ran on `ml.g5.xlarge`, not `ml.m5.large`**, because the `ml.m5.large` training quota is 0. Two quota-increase requests (training, processing) were filed and are still `CASE_OPENED`; the transform request could not be filed (the account allows only 2 open requests). The g5 price (USD 1.494/h, AWS Price List API) was checked first; each job billed under 90 seconds. The CPU container image was used on the g5 host.
 - **SageMaker Clarify is unavailable**: job creation returned "SageMaker Clarify processing is in maintenance mode and is not available to new customers" (see `src/clarify_bias.py`, kept as evidence). It is replaced by `src/explain_bias.py`: exact TreeSHAP via LightGBM `pred_contrib=True` and bias metrics computed from Clarify's published formulas (my implementation, not Clarify's output). It runs as a SageMaker Processing job.
 - **SageMaker is denied by an organisation service control policy in `us-east-1` and `us-west-2`**, so the project uses `eu-north-1`.
-- **Bedrock: Claude Haiku 4.5 was blocked** ("Model use case details have not been submitted" — Anthropic's use-case form). The explanation step therefore ran on **Amazon Nova Micro** (`eu.amazon.nova-micro-v1:0`), which the original brief allowed as fallback. The script tries Haiku first and falls back only on that error. Rerun with `--model eu.anthropic.claude-haiku-4-5-20251001-v1:0` once access propagates.
+- **Bedrock: Claude Haiku 4.5 was initially blocked** ("Model use case details have not been submitted" — Anthropic's use-case form). The first explanation runs used **Amazon Nova Micro** (`eu.amazon.nova-micro-v1:0`, allowed as fallback in the brief). After the use-case form was submitted with `aws bedrock put-use-case-for-model-access`, Haiku 4.5 worked (about 20 minutes later) and produced the final explanations. The script tries Haiku first and falls back to Nova only on that access error.
 - **Experiments**: logging from inside the training container failed (no `sagemaker` package there); metrics are logged from the launcher after the job instead.
 - No SageMaker Model Monitor schedule was created; drift is computed with a Processing job.
 
@@ -114,7 +114,15 @@ PSI (10 quantile bins from the reference, as in Dataiku) calls the +30% amount s
 
 **Serverless endpoint**: 5 invocations, scores 0.001875–0.571766; latency 177–191 ms warm, 964 ms and 2,178 ms for the first two calls (cold start). Endpoint, config and model deleted afterwards.
 
-**Bedrock explanations** (Nova Micro, top 10 flagged rows, `reports/flag_explanations.csv`). The top 10 are an arbitrary selection: 251 of the 419 flagged rows tie at the maximum score 0.961585; ties were broken by transaction ID. First prompt (`flag_explanations_v1_nova.csv`): 10/10 passed the numbers-only check, but the sentences were mediocre (several end with a dangling "SHAP +3.733"). Second prompt (investigator language, both drivers required): **2 of 10 pass all checks; 8 fail** the "both drivers mentioned" check (the z-score is given as "z-score of N" rather than "N standard deviations above…"); numbers and one-sentence checks pass 10/10. Even the 2 passing sentences contain wording errors ("both about 13.5 standard deviations"). These explanations are not production quality; the checks verify numbers and structure, not meaning. Hour was never a top-2 driver in these 10 rows, so clock-time formatting was not exercised.
+**Bedrock explanations** (top 10 flagged rows, `reports/flag_explanations.csv`). The top 10 are an arbitrary selection: 251 of the 419 flagged rows tie at the maximum score 0.961585; ties were broken by transaction ID. The model sees only the top-2 drivers and their values (no SHAP numbers, no score, no label); temperature 0. Checks in code: (a) every number matches an input (separators and rounding allowed), (b) both top drivers mentioned, (c) exactly one sentence.
+
+| Run | Model | Prompt | Checks passed (all of a, b, c) | Tokens in / out | Est. cost |
+|---|---|---|---|---|---|
+| `flag_explanations_v1_nova.csv` | Nova Micro | first (numbers-only check) | 10/10 numbers-only; sentences mediocre ("SHAP +3.733" fragments) | 2,400 / 405 | ~USD 0.00014 (assumed, unverified price) |
+| `flag_explanations_v2_nova.csv` | Nova Micro | investigator prompt | **2/10** (8 failed "both drivers": z-score not phrased as standard deviations); a, c 10/10 | 2,230 / 422 | ~USD 0.00014 (assumed, unverified price) |
+| `flag_explanations.csv` | **Claude Haiku 4.5** (`eu.anthropic.claude-haiku-4-5-20251001-v1:0`) | investigator prompt | **10/10** | 2,340 / 421 | ~USD 0.0044 (Anthropic list price USD 1/5 per MTok; Bedrock EU price may differ) |
+
+Example (EVH000146). Nova: "The transaction was flagged due to a 67,462.06 AED amount and a z-score of 18.820 above this cardholder's usual spending." Haiku: "This transaction for 67,462.06 AED is about 18.8 standard deviations above this cardholder's usual spending." The checks verify numbers and structure, not meaning or tone: Haiku's wording is better, but several sentences fuse the two drivers (amount and amount-vs-usual) into one phrase, and the last five read slightly awkwardly ("combined with spending that is about 14.5 standard deviations above…"). Hour was never a top-2 driver in these 10 rows, so the clock-time rule was not exercised.
 
 ## Dataiku vs SageMaker
 
@@ -150,11 +158,11 @@ Mapping: Dataiku visual ML Lab → training job; saved model / MLflow registry �
 - Validation fraud rate (6.0%) differs from test (5.0%), so the alert rate on test (4.19%) is below the 5% capacity target.
 - SHAP was computed on a 2,000-row sample; bias metrics use my implementation of Clarify's formulas on focal groups I chose.
 - Batch scoring ran as a Processing job, not Batch Transform; training ran on a GPU-family instance; Clarify was not used (see above).
-- Bedrock explanations used Nova Micro with weak results; the cost estimate uses an assumed, unverified Nova Micro list price.
+- Explanation checks verify numbers and structure only; the Nova Micro cost figures use an assumed, unverified list price.
 
 ## AWS cost
 
-Estimated from list prices and measured job seconds (not an AWS bill; Cost Explorer was not queried): training 162 s on `ml.g5.xlarge` at USD 1.494/h ≈ USD 0.067; six Processing jobs, 917 s on `ml.t3.large` at USD 0.104/h ≈ USD 0.027; serverless endpoint, S3, Bedrock (about 2,700 tokens per run) each a fraction of a cent. **Total ≈ USD 0.10 against the USD 10 budget.** Check the Billing console for the actual figure before quoting it.
+Estimated from list prices and measured job seconds (not an AWS bill; Cost Explorer was not queried): training 162 s on `ml.g5.xlarge` at USD 1.494/h ≈ USD 0.067; six Processing jobs, 917 s on `ml.t3.large` at USD 0.104/h ≈ USD 0.027; serverless endpoint, S3, Bedrock (about 2,700 tokens per run; Haiku run ≈ USD 0.0044) each under a cent. **Total ≈ USD 0.10 against the USD 10 budget.** Check the Billing console for the actual figure before quoting it.
 
 S3 storage: about 6.4 MB (30 objects) ≈ USD 0.00015/month at an assumed ~USD 0.023/GB-month (S3 Standard; not verified). The bucket was left in place.
 

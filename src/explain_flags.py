@@ -60,10 +60,10 @@ for _, r in sh.iterrows():
     rows.append({"transaction_id": r.transaction_id, "model": model, "input": data.replace("\n", " | "), "sentence": sent, **check(sent, r),
                  "input_tokens": u["inputTokens"], "output_tokens": u["outputTokens"], "true_label": r.label, "true_pattern": r.fraud_pattern})
 out = pd.DataFrame(rows); out.to_csv(f"{ROOT}/reports/flag_explanations.csv", index=False)
-old = pd.read_csv(f"{ROOT}/reports/flag_explanations_v1_nova.csv").set_index("transaction_id").sentence
+old = pd.read_csv(f"{ROOT}/reports/flag_explanations_v2_nova.csv").set_index("transaction_id").sentence
 for i, r in out.iterrows():
     print(f"\n{i+1:>2}. {r.transaction_id}  checks: a={r.a_numbers} b={r.b_both_drivers} c={r.c_one_sentence} => {r.check}")
-    print(f"    OLD: {old[r.transaction_id]}\n    NEW: {r.sentence}")
+    print(f"    NOVA : {old[r.transaction_id]}\n    {model.split('.')[-1][:12].upper():<5}: {r.sentence}")
     if r.numbers_not_in_input or r.drivers_missing: print(f"    ! numbers not in input: {r.numbers_not_in_input} | drivers missing: {r.drivers_missing}")
 print(f"\nCHECK_SUMMARY pass={int((out.check=='PASS').sum())} fail={int((out.check=='FAIL').sum())}  (a={int((out.a_numbers=='PASS').sum())} b={int((out.b_both_drivers=='PASS').sum())} c={int((out.c_one_sentence=='PASS').sum())} of 10)")
 print(f"TOKENS input={tin} output={tout} | model={model} | ESTIMATED_COST_USD {(tin*pin + tout*pout)/1e6:.6f} ({note}; Bedrock EU price may differ)")
