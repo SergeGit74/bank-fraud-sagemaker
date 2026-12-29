@@ -1,0 +1,7 @@
+reference,batch,feature,rows,enough_rows,psi,train_mean,batch_mean,tail_share_above_train_p99,status
+train,new_batch,transaction_amount_aed,10000,True,0.0009096172617410792,3345.8241557142856,3412.4161019999997,0.0117,stable
+train,new_batch,hour_of_day,10000,True,0.002169374069132471,11.260428571428571,11.1154,0.0,stable
+train,new_batch,amount_zscore_by_holder,10000,True,0.002368954437277408,3963837.587583098,9674481.462943852,0.0126,stable
+train,new_batch_shifted,transaction_amount_aed,10000,True,0.05617310361908699,3345.8241557142856,4484.1234859999995,0.0194,stable
+train,new_batch_shifted,hour_of_day,10000,True,0.21608534857163178,11.260428571428571,8.5784,0.0,moderate
+train,new_batch_shifted,amount_zscore_by_holder,10000,True,0.027801595495658506,3963837.587583098,6253408.899633111,0.0218,stable
