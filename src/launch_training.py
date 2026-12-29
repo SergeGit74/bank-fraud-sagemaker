@@ -19,6 +19,17 @@ print("image:", est.training_image_uri().split("/")[-1], "| instance:", est.inst
 if dry: sys.exit(0)
 with Run(experiment_name="bank-card-fraud", run_name=f"lgbm-{int(time.time())}", sagemaker_session=sm) as run:
     est.fit(inputs, wait=True, logs="All")
+    # Experiments logging from the launcher (the SKLearn training container has no `sagemaker` package, so in-job load_run() cannot work)
+    import io, tarfile, boto3
+    uri = sm.sagemaker_client.describe_training_job(TrainingJobName=est.latest_training_job.name)["ModelArtifacts"]["S3ModelArtifacts"]
+    bkt, key = uri.replace("s3://", "").split("/", 1)
+    tf = tarfile.open(fileobj=io.BytesIO(boto_sess.client("s3").get_object(Bucket=bkt, Key=key)["Body"].read()))
+    ev = json.load(tf.extractfile("evaluation.json"))
+    run.log_parameters({"alert_capacity": 0.05, "threshold": ev["threshold"], "best_iteration": ev["best_iteration"],
+                        "scale_pos_weight": ev["scale_pos_weight"], "seed": cfg["seed"], "instance": est.instance_type})
+    for k in ["pr_auc", "roc_auc", "precision", "recall", "alert_rate"]:
+        run.log_metric(name=f"test_{k}", value=ev["test"][k]); run.log_metric(name=f"validation_{k}", value=ev["validation"][k])
+    print("logged parameters+metrics to SageMaker Experiments run")
 d = sm.sagemaker_client.describe_training_job(TrainingJobName=est.latest_training_job.name)
 print("TRAINING_JOB_NAME", d["TrainingJobName"], "| status", d["TrainingJobStatus"])
 print("TrainingTimeInSeconds", d.get("TrainingTimeInSeconds"), "| BillableTimeInSeconds", d.get("BillableTimeInSeconds"))

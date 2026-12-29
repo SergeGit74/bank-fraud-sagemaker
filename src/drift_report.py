@@ -4,6 +4,7 @@ status: <0.10 stable, <0.25 moderate, else major). Runs locally or as a SageMake
 Processing paths: /opt/ml/processing/input/<name>/<name>.csv -> /opt/ml/processing/output."""
 import argparse, os
 import numpy as np, pandas as pd
+from scipy.stats import ks_2samp
 
 FEATURES = ["transaction_amount_aed", "hour_of_day", "amount_zscore_by_holder"]
 MIN_ROWS = 1000
@@ -37,7 +38,12 @@ if __name__ == "__main__":
             rows.append({"reference": "train", "batch": batch, "feature": f, "rows": len(new), "enough_rows": len(new) >= MIN_ROWS,
                          "psi": v, "train_mean": ref[f].mean(), "batch_mean": new[f].mean(),
                          "tail_share_above_train_p99": float((new[f] > p99).mean()),
+                         "ks_stat": float(ks_2samp(ref[f].dropna(), new[f].dropna()).statistic),
+                         "ks_pvalue": float(ks_2samp(ref[f].dropna(), new[f].dropna()).pvalue),
+                         "mean_rel_change": float((new[f].mean() - ref[f].mean()) / abs(ref[f].mean())),
+                         "train_median": float(ref[f].median()), "batch_median": float(new[f].median()),
+                         "median_rel_change": float((new[f].median() - ref[f].median()) / abs(ref[f].median())),
                          "status": "stable" if v < 0.10 else ("moderate" if v < 0.25 else "major")})
     rep = pd.DataFrame(rows); rep.to_csv(os.path.join(a.output_dir, "drift_report.csv"), index=False)
     print("DRIFT_REPORT (reference=train)")
-    print(rep[["batch", "feature", "rows", "psi", "train_mean", "batch_mean", "tail_share_above_train_p99", "status"]].to_string(index=False, float_format=lambda v: f"{v:.6f}"))
+    print(rep[["batch", "feature", "psi", "status", "ks_stat", "ks_pvalue", "mean_rel_change", "median_rel_change", "train_median", "batch_median"]].to_string(index=False, float_format=lambda v: f"{v:.6f}"))

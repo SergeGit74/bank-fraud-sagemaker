@@ -21,7 +21,7 @@ import pandas as pd
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "dataiku_ref"))
 import generate_synthetic_data as gsd
 import generate_evaluation_data as ged
-from features import FEATURE_COLUMNS, build_features, compute_holder_stats
+from features import FEATURE_COLUMNS, compute_holder_stats
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 HIST_SEED, TUNE_SEED, TEST_SEED, NEW_SEED, SHIFT_SEED = 42, 1042, 3042, 5042, 6042
@@ -50,8 +50,25 @@ def apply_shift(df, seed):
     return df
 
 
-def featurize(df, stats, holders):
-    f = build_features(df, stats).merge(holders[["card_holder_id"] + DEMO], on="card_holder_id", how="left")
+MIN_HISTORY_TXNS = 3
+
+
+def featurize(df, stats, holders, global_std):
+    """Same 3 features as Dataiku, but with a DIFFERENT z-score denominator rule (deliberate deviation from
+    the Dataiku repo's features.py, which is left unchanged): if a holder's history std is 0 or the holder has
+    fewer than MIN_HISTORY_TXNS history transactions, use the GLOBAL std of all history amounts instead of
+    ~0 (Dataiku divides by std + 1e-6, giving z-scores up to ~1e10). Holders with no history use global mean too.
+    Holder mean is unchanged."""
+    out = df.merge(stats, on="card_holder_id", how="left")
+    global_mean = stats["holder_avg_amount"].mean()  # same fallback mean as Dataiku
+    out["holder_avg_amount"] = out["holder_avg_amount"].fillna(global_mean)
+    bad = out["holder_std_amount"].isna() | (out["holder_std_amount"] <= 0) | (out["history_txns"].fillna(0) < MIN_HISTORY_TXNS)
+    out["z_std_used"] = out["holder_std_amount"].where(~bad, global_std)
+    out["transaction_datetime"] = pd.to_datetime(out["transaction_datetime"])
+    out["hour_of_day"] = out["transaction_datetime"].dt.hour
+    out["amount_zscore_by_holder"] = (out["transaction_amount_aed"] - out["holder_avg_amount"]) / out["z_std_used"]
+    print(f"  z-score fallback to global std on {bad.mean():.4%} of rows")
+    f = out.merge(holders[["card_holder_id"] + DEMO], on="card_holder_id", how="left")
     return f[KEEP]
 
 
@@ -62,6 +79,9 @@ def main():
     history = gsd.generate_transactions(holders, rng)
     history["transaction_datetime"] = pd.to_datetime(history["transaction_datetime"])
     stats = compute_holder_stats(history)
+    stats = stats.merge(history.groupby('card_holder_id').size().rename('history_txns').reset_index(), on='card_holder_id')
+    global_std = float(history['transaction_amount_aed'].std())
+    print(f'global history std of amounts: {global_std:.2f}; holders with <{MIN_HISTORY_TXNS} history txns or std 0: {int(((stats.history_txns < MIN_HISTORY_TXNS) | (stats.holder_std_amount <= 0)).sum())} of {len(stats)}')
     print(f"history: {len(history):,} rows, {history.transaction_datetime.min()} .. {history.transaction_datetime.max()}")
 
     tune = labeled(history, TUNE_SEED, 0, "EVT")
@@ -78,7 +98,7 @@ def main():
 
     print(f"{'split':<11}{'rows':>7}{'fraud':>7}{'fraud_rate':>12}  window")
     for name, d in splits.items():
-        out = featurize(d, stats, holders)
+        out = featurize(d, stats, holders, global_std)
         out = out.rename(columns={"is_fraud_synthetic": "label"})
         out.to_csv(os.path.join(OUT, f"{name}.csv"), index=False)
         print(f"{name:<11}{len(out):>7,}{int(out.label.sum()):>7,}{out.label.mean():>12.4f}  "
