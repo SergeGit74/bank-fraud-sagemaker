@@ -1,4 +1,9 @@
-﻿# SageMaker card-fraud lab
+# Bank card fraud detection on AWS SageMaker and Bedrock
+
+- **Services:** S3, SageMaker (training, Experiments, Model Registry, Serverless Inference, Processing jobs) and Amazon Bedrock (Claude Haiku 4.5).
+- **PR-AUC:** 0.862 on SageMaker vs 0.859 in Dataiku (same synthetic test set; threshold rule and split differ, see the comparison below).
+- **ROC-AUC:** 0.983 (Dataiku: 0.983).
+- **Cost:** about USD 0.10 in total (estimated from list prices and measured job seconds, not an AWS bill).
 
 Rebuild of the LightGBM card-fraud model from the Dataiku project (`bank-fraud-dataiku-project`) on AWS SageMaker, with Amazon Bedrock used for plain-English explanations of flagged transactions. **All data is synthetic.** Region `eu-north-1`. Everything ran from a local machine with the SageMaker Python SDK (v2) and boto3 (profile `sagemaker-lab`); no notebook instance, Studio app or provisioned endpoint was ever started.
 
@@ -76,11 +81,11 @@ Three features per transaction: `transaction_amount_aed`, `hour_of_day`, `amount
 
 | Split | Rows | Fraud | Fraud rate | Window |
 |---|---|---|---|---|
-| train | 7,000 | 319 | 0.0456 | 2026-01-15 → 01-19 |
-| validation | 3,000 | 181 | 0.0603 | 2026-01-19 → 01-21 |
-| test | 10,000 | 500 | 0.0500 | 2026-01-22 → 01-28 |
-| new_batch (drift, stable) | 10,000 | 500 | 0.0500 | 2026-01-29 → 02-04 |
-| new_batch_shifted (drift, deliberate shift) | 10,000 | 500 | 0.0500 | amounts ×1.30; 30% of rows moved to 00:00–05:59 |
+| train | 7,000 | 319 | 0.046 | 2026-01-15 → 01-19 |
+| validation | 3,000 | 181 | 0.060 | 2026-01-19 → 01-21 |
+| test | 10,000 | 500 | 0.050 | 2026-01-22 → 01-28 |
+| new_batch (drift, stable) | 10,000 | 500 | 0.050 | 2026-01-29 → 02-04 |
+| new_batch_shifted (drift, deliberate shift) | 10,000 | 500 | 0.050 | amounts ×1.30; 30% of rows moved to 00:00–05:59 |
 
 ## Measured results
 
@@ -90,8 +95,8 @@ All numbers below were printed by the code that produced them (training job logs
 
 | Model | PR-AUC | ROC-AUC | Precision | Recall | Alert rate | Threshold |
 |---|---|---|---|---|---|---|
-| Before z-score fix (`fraud-lgbm-2026-12-29-05-28-39-654`) | 0.8583753724266713 | 0.9825441052631578 | 0.9174757281553398 | 0.756 | 0.0412 | 0.6976953785470961 |
-| **After z-score fix** (`fraud-lgbm-2026-12-29-08-11-40-826`, registered as `bank-card-fraud/1`) | 0.8619089672512035 | 0.9831660000000002 | 0.9021479713603818 | 0.756 | 0.0419 | 0.8524408146045804 |
+| Before z-score fix (`fraud-lgbm-2026-12-29-05-28-39-654`) | 0.858 | 0.983 | 0.917 | 0.756 | 0.041 | 0.698 |
+| **After z-score fix** (`fraud-lgbm-2026-12-29-08-11-40-826`, registered as `bank-card-fraud/1`) | 0.862 | 0.983 | 0.902 | 0.756 | 0.042 | 0.852 |
 
 The PR-AUC difference (+0.0035) was not tested for significance. Training: 84 s billed on `ml.g5.xlarge` (earlier run 78 s).
 
@@ -99,12 +104,12 @@ The PR-AUC difference (+0.0035) was not tested for significance. Training: 84 s 
 
 | Batch | Feature | PSI | Status | KS stat | KS p | Mean rel. change | Median rel. change |
 |---|---|---|---|---|---|---|---|
-| new_batch | transaction_amount_aed | 0.000910 | stable | 0.008586 | 0.918950 | 0.019903 | 0.010519 |
-| new_batch | hour_of_day | 0.002169 | stable | 0.010686 | 0.730188 | -0.012879 | 0.000000 |
-| new_batch | amount_zscore_by_holder | 0.002243 | stable | 0.011414 | 0.651928 | 0.038697 | 0.008818 |
-| new_batch_shifted | transaction_amount_aed | 0.056173 | stable | 0.068700 | 0.000000 | 0.340215 | 0.306606 |
-| new_batch_shifted | hour_of_day | 0.216085 | **moderate** | 0.221586 | 0.000000 | -0.238182 | -0.454545 |
-| new_batch_shifted | amount_zscore_by_holder | 0.027652 | stable | 0.067029 | 0.000000 | 1.019942 | 0.305155 |
+| new_batch | transaction_amount_aed | 0.001 | stable | 0.009 | 0.919 | 0.020 | 0.011 |
+| new_batch | hour_of_day | 0.002 | stable | 0.011 | 0.730 | -0.013 | 0.000 |
+| new_batch | amount_zscore_by_holder | 0.002 | stable | 0.011 | 0.652 | 0.039 | 0.009 |
+| new_batch_shifted | transaction_amount_aed | 0.056 | stable | 0.069 | 0.000 | 0.340 | 0.307 |
+| new_batch_shifted | hour_of_day | 0.216 | **moderate** | 0.222 | 0.000 | -0.238 | -0.455 |
+| new_batch_shifted | amount_zscore_by_holder | 0.028 | stable | 0.067 | 0.000 | 1.020 | 0.305 |
 
 PSI (10 quantile bins from the reference, as in Dataiku) calls the +30% amount shift "stable"; the KS test and the median change show it clearly.
 
@@ -126,7 +131,7 @@ Example (EVH000146). Nova: "The transaction was flagged due to a 67,462.06 AED a
 
 ## Dataiku vs SageMaker
 
-Dataiku figures are **from the Dataiku project summary of 23 December 2026** (supplied to me; not independently verified). SageMaker figures are measured on the same 10,000 test rows (seed 3042; only dates shifted a week later, so the features are unchanged) and recomputed from `scored.csv`.
+Dataiku figures are **from my Dataiku project summary (23 December 2026)**; project: [bank-fraud-dataiku-project](https://github.com/SergeGit74/bank-fraud-dataiku-project). SageMaker figures are measured on the same 10,000 test rows (seed 3042; only dates shifted a week later, so the features are unchanged) and recomputed from `scored.csv`.
 
 | | Dataiku | SageMaker |
 |---|---|---|
